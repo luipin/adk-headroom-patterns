@@ -11,8 +11,9 @@
 Multi-turn tool-calling agents suffer from the **Context Snowball**: every raw JSON list, build log, HTML page, or repeated file read gets appended to the conversation history and **re-billed on every subsequent turn** ($O(N^2)$ token growth).
 
 This repository gives AI architects and engineers:
-1. **Foundational Learning Guides (`docs/`)** — from an interactive visual explainer of the Context Snowball to Headroom's internals, ADK Plugin hooks, and ADK's native Artifacts system.
-2. **5 Production-Shaped Python POCs (`pocs/`)** — side-by-side implementations of every viable integration pattern between Google ADK and Headroom, complete with verified token-savings benchmarks, security guardrails, GKE/Cloud Run sidecar manifests, and automated tests.
+1. **Architecture Slide Decks (`docs/slides/`)** — two concise, GitHub-viewable PDF presentations covering Headroom fundamentals and ADK integration patterns.
+2. **Foundational Learning Guides (`docs/`)** — from an interactive visual explainer of the Context Snowball to Headroom's internals, ADK Plugin hooks, and ADK's native Artifacts system.
+3. **5 Production-Shaped Python POCs (`pocs/`)** — side-by-side implementations of every viable integration pattern between Google ADK and Headroom, complete with verified token-savings benchmarks, security guardrails, GKE/Cloud Run sidecar manifests, and automated tests.
 
 ---
 
@@ -48,6 +49,17 @@ uv run python pocs/poc05-adk-litellm-callback/demo.py
 | **[POC 05](pocs/poc05-adk-litellm-callback/README.md)** | **Mode 1C**: ADK `LiteLlm` + Official 3-Line `HeadroomCallback` | In-process (`LiteLLM` pre-call hook) | No (uses `LiteLlm` wrapper) | **48.2%** (Gear 1 default) | Existing ADK agents already using `LiteLlm` for OpenAI, Claude, or Bedrock. |
 
 > **\*Empirical Finding (`headroom-ai==0.45.0`):** In [POC 03](pocs/poc03-adk-proxy-sidecar/README.md), we verified against a live `headroom proxy` that native ADK `Gemini(base_url="http://127.0.0.1:8787")` works cleanly on Vertex AI (`v1beta1`) and AI Studio (`v1beta`) with zero LiteLLM — **however**, `headroom/proxy/handlers/gemini.py` currently places non-text Gemini parts (including `functionResponse`) into `preserved_indices` verbatim. For native Gemini tool-calling agents, prefer **[POC 01](pocs/poc01-adk-plugin-smartcrusher-ccr/README.md)** (`BasePlugin.after_tool_callback`).
+
+---
+
+## Slide Decks (`docs/slides/`)
+
+View directly inside GitHub's built-in PDF viewer (no downloads needed):
+
+1. **[01 — Headroom Fundamentals: Taming the Context Snowball (PDF, 14 slides)](docs/slides/01-headroom-fundamentals.pdf)**
+   Visual introduction to the Context Snowball problem, SmartCrusher Gear 1 & 2, statistical outlier preservation, CCR, multi-modal transforms, and glossary appendix.
+2. **[02 — Headroom in Google ADK: Integration Patterns for AI Architects (PDF, 13 slides)](docs/slides/02-headroom-in-adk-patterns.pdf)**
+   Sequence diagrams, minimal code snippets, Mode 1/2/3 comparison, GCP runtime guidance (Agent Engine, Cloud Run, GKE), and teaser on native ADK context management alternatives.
 
 ---
 
@@ -109,6 +121,9 @@ adk-headroom-patterns/
 ├── pyproject.toml                             # uv-managed Python 3.12+ dependencies & pytest config
 ├── .env.example                               # Safe template (HEADROOM_OFFLINE=1 + Vertex/AI Studio/OpenAI vars)
 ├── docs/
+│   ├── slides/
+│   │   ├── 01-headroom-fundamentals.pdf       # Slide deck: Context Snowball & Headroom fundamentals (14 slides)
+│   │   └── 02-headroom-in-adk-patterns.pdf    # Slide deck: ADK + Headroom integration patterns (13 slides)
 │   ├── 01-context-snowball.html               # Interactive visual explainer
 │   ├── 02-headroom-fundamentals.md
 │   ├── 03-headroom-in-adk-patterns.md
