@@ -1,0 +1,26 @@
+# Local sidecar simulation: Headroom Proxy (:8787) + Redis CCR
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  headroom-proxy:
+    image: python:3.12-slim
+    command: >
+      sh -c "pip install --no-cache-dir headroom-ai>=0.44.0 redis &&
+             headroom proxy --host 0.0.0.0 --port 8787"
+    environment:
+      HEADROOM_OFFLINE: "1"
+      HEADROOM_BEACON: "off"
+      HEADROOM_CCR_BACKEND: "redis"
+      HEADROOM_REDIS_URL: "redis://redis:6379/0"
+    ports:
+      - "8787:8787"
+    depends_on:
+      - redis
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

@@ -1,0 +1,30 @@
+[project]
+name = "adk-headroom-patterns"
+version = "0.1.0"
+description = "Reference architectures, learning guides, and runnable Python POCs for integrating Headroom context optimization with Google ADK."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.12"
+dependencies = [
+    "google-adk>=2.15.0",
+    "headroom-ai>=0.44.0",
+    "httpx>=0.28.0",
+    "litellm>=1.109.1",
+    "mcp>=2.3.0",
+    "python-dotenv>=1.2.4",
+    "starlette>=1.10.0",
+    "trafilatura>=2.3.1",
+    "uvicorn>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+testpaths = ["pocs"]

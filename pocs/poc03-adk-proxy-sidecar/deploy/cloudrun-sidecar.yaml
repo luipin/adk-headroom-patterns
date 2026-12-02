@@ -1,0 +1,53 @@
+# Reference Cloud Run v2 Multi-Container Service: ADK + Headroom Proxy Sidecar
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: adk-sre-agent-sidecar
+spec:
+  template:
+    metadata:
+      annotations:
+        run.googleapis.com/execution-environment: gen2
+        # Direct VPC Egress required to reach Memorystore Redis for multi-instance CCR
+        run.googleapis.com/network-interfaces: '[{"network":"default","subnetwork":"default"}]'
+        run.googleapis.com/vpc-access-egress: private-ranges-only
+        run.googleapis.com/container-dependencies: '{"adk-app":["headroom-proxy"]}'
+    spec:
+      serviceAccountName: adk-agent-sa@YOUR_PROJECT.iam.gserviceaccount.com
+      containers:
+        - name: adk-app
+          image: REGION-docker.pkg.dev/YOUR_PROJECT/agents/adk-sre-agent:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: GOOGLE_GENAI_USE_VERTEXAI
+              value: "TRUE"
+            - name: GOOGLE_CLOUD_PROJECT
+              value: "YOUR_PROJECT"
+            - name: GOOGLE_CLOUD_LOCATION
+              value: "us-central1"
+            - name: HEADROOM_PROXY_URL
+              value: "http://127.0.0.1:8787"
+
+        - name: headroom-proxy
+          image: REGION-docker.pkg.dev/YOUR_PROJECT/infra/headroom-proxy:0.45.0
+          args: ["headroom", "proxy", "--host", "127.0.0.1", "--port", "8787"]
+          env:
+            - name: HEADROOM_OFFLINE
+              value: "1"
+            - name: HEADROOM_BEACON
+              value: "off"
+            - name: HEADROOM_CCR_BACKEND
+              value: "redis"
+            - name: HEADROOM_REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: headroom-redis-url
+                  key: latest  # rediss://:password@memorystore-ip:6379/0
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8787
+            initialDelaySeconds: 2
+            periodSeconds: 3
+            failureThreshold: 10

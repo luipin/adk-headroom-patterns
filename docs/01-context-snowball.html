@@ -1,0 +1,1497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Context Snowball — How AI Agents & LLM API Calls Actually Work</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --primary: #4f46e5;
+      --primary-foreground: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0f172a;
+        --card: #1e293b;
+        --border: #334155;
+        --foreground: #f8fafc;
+        --muted-foreground: #cbd5e1;
+        --primary: #6366f1;
+        --primary-foreground: #ffffff;
+      }
+    }
+
+    /* Smooth micro-animations & color accents that harmonize with host light/dark themes */
+    @keyframes packetFlyRight {
+      0% { transform: translateX(0) scale(0.92); opacity: 0; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { transform: translateX(100%) scale(1); opacity: 0; }
+    }
+    @keyframes packetFlyLeft {
+      0% { transform: translateX(100%) scale(0.92); opacity: 0; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { transform: translateX(0) scale(1); opacity: 0; }
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: translateY(10px) scale(0.97); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.35); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+    .anim-pop { animation: popIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-pulse-warn { animation: pulseGlow 1.8s infinite; }
+    .anim-float { animation: floatSlow 3.2s ease-in-out infinite; }
+    .packet-right { animation: packetFlyRight 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .packet-left { animation: packetFlyLeft 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite 0.95s; }
+
+    /* Consistent vibrant semantic category accents using color-mix for crisp light + dark contrast */
+    .tint-system   { background: color-mix(in srgb, #8b5cf6 15%, transparent); border-color: color-mix(in srgb, #8b5cf6 45%, transparent); }
+    .tint-tools    { background: color-mix(in srgb, #3b82f6 15%, transparent); border-color: color-mix(in srgb, #3b82f6 45%, transparent); }
+    .tint-user     { background: color-mix(in srgb, #14b8a6 15%, transparent); border-color: color-mix(in srgb, #14b8a6 45%, transparent); }
+    .tint-call     { background: color-mix(in srgb, #f59e0b 15%, transparent); border-color: color-mix(in srgb, #f59e0b 45%, transparent); }
+    .tint-output   { background: color-mix(in srgb, #ef4444 15%, transparent); border-color: color-mix(in srgb, #ef4444 45%, transparent); }
+    .tint-reply    { background: color-mix(in srgb, #10b981 15%, transparent); border-color: color-mix(in srgb, #10b981 45%, transparent); }
+
+    .bar-system { background: #8b5cf6; }
+    .bar-tools  { background: #3b82f6; }
+    .bar-user   { background: #14b8a6; }
+    .bar-call   { background: #f59e0b; }
+    .bar-output { background: #ef4444; }
+    .bar-reply  { background: #10b981; }
+
+    .badge-solid-system { background: #7c3aed; color: #ffffff; }
+    .badge-solid-tools  { background: #2563eb; color: #ffffff; }
+    .badge-solid-user   { background: #0d9488; color: #ffffff; }
+    .badge-solid-call   { background: #d97706; color: #ffffff; }
+    .badge-solid-output { background: #dc2626; color: #ffffff; }
+    .badge-solid-reply  { background: #059669; color: #ffffff; }
+
+    .tab-active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    html { scroll-behavior: smooth; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+
+  <!-- Sticky Compact Top Nav -->
+  <header class="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--background)]/95 backdrop-blur">
+    <div class="max-w-6xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-sm font-bold shrink-0" style="background: linear-gradient(135deg, #3b82f6, #8b5cf6); color: #fff;">
+          ❄
+        </span>
+        <span class="font-bold text-sm truncate">The Context Snowball</span>
+        <span class="hidden sm:inline-block text-xs px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)]">
+          AI Agent Foundations
+        </span>
+      </div>
+      <nav class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs">
+        <a href="#stateless" class="px-2.5 py-1 rounded-md hover:bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">1. Stateless API</a>
+        <a href="#anatomy" class="px-2.5 py-1 rounded-md hover:bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">2. Context Parts</a>
+        <a href="#simulator" class="px-2.5 py-1 rounded-md font-semibold text-[var(--foreground)] border border-[var(--border)] bg-[var(--card)] transition">3. Snowball Lab</a>
+        <a href="#math" class="px-2.5 py-1 rounded-md hover:bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">4. O(N²) Math</a>
+        <a href="#impact" class="px-2.5 py-1 rounded-md hover:bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">5. Why It Hurts</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 sm:py-8 space-y-10 min-w-0">
+
+    <!-- HERO BANNER -->
+    <section class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 sm:p-8 relative overflow-hidden">
+      <div class="absolute -right-12 -top-12 w-48 h-48 rounded-full opacity-15 pointer-events-none" style="background: radial-gradient(circle, #3b82f6, #8b5cf6, transparent 70%);"></div>
+      <div class="relative z-10 max-w-3xl space-y-3">
+        <div class="inline-flex items-center gap-2 text-xs font-semibold px-3 py-1 rounded-full tint-tools border">
+          <span>Interactive Visual Explainer</span>
+          <span>•</span>
+          <span>Zero Jargon</span>
+        </div>
+        <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+          Why AI Agents Get Slower &amp; More Expensive Every Turn:
+          <span style="background: linear-gradient(90deg, #3b82f6, #8b5cf6, #ef4444); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">
+            The Context Snowball
+          </span>
+        </h1>
+        <p class="text-sm sm:text-base text-[var(--muted-foreground)] leading-relaxed">
+          To users, an AI agent feels like a continuous conversation. Under the hood, it is a rapid loop of
+          <strong class="text-[var(--foreground)]">stateless HTTP API calls</strong> — and on every single turn, your app must re-ship the entire history all over again. Explore the animations below to see what actually travels over the wire.
+        </p>
+        <div class="flex flex-wrap gap-2 pt-2">
+          <a href="#simulator" class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold px-4 py-2 rounded-lg transition shadow-sm" style="background: var(--primary); color: var(--primary-foreground);">
+            <span>▶ Launch Interactive Snowball Simulator</span>
+          </a>
+          <a href="#stateless" class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium px-4 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--background)] transition">
+            <span>Start From Turn 1 ↓</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- SECTION 1: THE GOLDEN SECRET (STATELESS LLM API)                 -->
+    <!-- ================================================================ -->
+    <section id="stateless" class="space-y-4 scroll-mt-16">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Chapter 1 • The Core Illusion</span>
+          <h2 class="text-xl sm:text-2xl font-bold mt-0.5">The Golden Secret: LLM APIs Have Zero Memory</h2>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs" role="group" aria-label="Select turn for stateless demo">
+          <span class="text-[var(--muted-foreground)] mr-1">Inspect wire traffic at:</span>
+          <button data-wire-turn="1" class="wire-turn-btn px-3 py-1.5 rounded-lg border border-[var(--border)] font-semibold transition tab-active">Turn 1</button>
+          <button data-wire-turn="2" class="wire-turn-btn px-3 py-1.5 rounded-lg border border-[var(--border)] font-semibold transition bg-[var(--card)]">Turn 2</button>
+          <button data-wire-turn="3" class="wire-turn-btn px-3 py-1.5 rounded-lg border border-[var(--border)] font-semibold transition bg-[var(--card)]">Turn 3</button>
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-6 space-y-5">
+        <p class="text-sm text-[var(--muted-foreground)]">
+          Think of an LLM API like a brilliant consultant with <strong class="text-[var(--foreground)]">instant amnesia</strong> the millisecond a response finishes.
+          Your <strong class="text-[var(--foreground)]">Agent App</strong> stores the transcript and hands the consultant the <em>entire binder</em> again on the next call.
+        </p>
+
+        <!-- Animated Wire Diagram -->
+        <div class="grid grid-cols-1 md:grid-cols-11 gap-4 items-center">
+          <!-- Left: Agent App -->
+          <div class="md:col-span-3 rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 space-y-2">
+            <div class="flex items-center gap-2">
+              <span class="w-8 h-8 rounded-lg flex items-center justify-center text-base font-bold badge-solid-tools">⚙</span>
+              <div>
+                <div class="font-bold text-sm">Your Agent App</div>
+                <div class="text-xs text-[var(--muted-foreground)]">Holds the transcript</div>
+              </div>
+            </div>
+            <div id="wire-app-binder" class="space-y-1 pt-1 text-xs"></div>
+          </div>
+
+          <!-- Middle: Animated HTTP Pipe -->
+          <div class="md:col-span-5 space-y-4 py-2">
+            <!-- Request Lane -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-mono font-semibold text-[var(--foreground)]">POST /v1/generate (Request)</span>
+                <span id="wire-req-size" class="font-mono font-bold px-2 py-0.5 rounded-full tint-output border">1,850 tokens</span>
+              </div>
+              <div class="relative h-12 rounded-xl border border-[var(--border)] bg-[var(--background)] overflow-hidden flex items-center px-2">
+                <div class="w-full h-0.5 bg-[var(--border)]"></div>
+                <div id="wire-req-packet" class="packet-right absolute left-2 flex items-center gap-1 px-2.5 py-1.5 rounded-lg border shadow-sm text-xs font-mono font-semibold whitespace-nowrap tint-tools">
+                  <span>📦 Full Context</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Response Lane -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-mono font-semibold text-[var(--muted-foreground)]">200 OK (Response)</span>
+                <span id="wire-res-size" class="font-mono px-2 py-0.5 rounded-full tint-reply border">~95 tokens</span>
+              </div>
+              <div class="relative h-10 rounded-xl border border-[var(--border)] bg-[var(--background)] overflow-hidden flex items-center px-2">
+                <div class="w-full h-0.5 bg-[var(--border)]"></div>
+                <div id="wire-res-packet" class="packet-left absolute left-2 flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold whitespace-nowrap tint-reply">
+                  <span>✨ Next Step Only</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Stateless LLM Brain -->
+          <div class="md:col-span-3 rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 space-y-2 text-center">
+            <div class="w-12 h-12 mx-auto rounded-2xl flex items-center justify-center text-2xl anim-float" style="background: linear-gradient(135deg, #8b5cf6, #ec4899); color: #fff;">
+              🧠
+            </div>
+            <div class="font-bold text-sm">LLM API Server</div>
+            <div class="text-xs text-[var(--muted-foreground)]">Stateless GPU Inference</div>
+            <div id="wire-llm-status" class="text-xs px-2.5 py-1.5 rounded-lg tint-system border mt-2">
+              Reads all tokens → generates reply → <strong>forgets everything!</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Insight Bar -->
+        <div id="wire-caption" class="rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-3 text-xs sm:text-sm flex items-start gap-2.5">
+          <span class="text-base leading-none mt-0.5">💡</span>
+          <span class="text-[var(--muted-foreground)]"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- SECTION 2: ANATOMY OF THE CONTEXT WINDOW (6 PARTS)               -->
+    <!-- ================================================================ -->
+    <section id="anatomy" class="space-y-4 scroll-mt-16">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Chapter 2 • What's Inside the Payload?</span>
+        <h2 class="text-xl sm:text-2xl font-bold mt-0.5">Anatomy of an Agent's Context Window</h2>
+        <p class="text-sm text-[var(--muted-foreground)] mt-1">
+          Every LLM API request is a backpack stuffed with <strong class="text-[var(--foreground)]">6 distinct ingredients</strong>. Click any colorful block to see its real JSON structure and why it grows (or stays fixed).
+        </p>
+      </div>
+
+      <!-- Visual Proportional Backpack Bar -->
+      <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-6 space-y-5">
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-semibold">Typical Multi-Turn Tool-Using Agent Context (Turn 5 Snapshot)</span>
+            <span class="font-mono text-[var(--muted-foreground)]">Total: ~38,400 tokens</span>
+          </div>
+          <div class="w-full h-9 rounded-xl overflow-hidden flex border border-[var(--border)] cursor-pointer shadow-inner">
+            <button data-part="system" class="anatomy-bar bar-system h-full flex items-center justify-center text-white text-xs font-bold hover:brightness-110 transition" style="width: 7%" title="System Prompt (~7%)">7%</button>
+            <button data-part="tools"  class="anatomy-bar bar-tools  h-full flex items-center justify-center text-white text-xs font-bold hover:brightness-110 transition" style="width: 14%" title="Tool Definitions (~14%)">14%</button>
+            <button data-part="user"   class="anatomy-bar bar-user   h-full flex items-center justify-center text-white text-xs font-bold hover:brightness-110 transition" style="width: 3%" title="User Messages (~3%)">·</button>
+            <button data-part="call"   class="anatomy-bar bar-call   h-full flex items-center justify-center text-white text-xs font-bold hover:brightness-110 transition" style="width: 5%" title="Tool Calls (~5%)">5%</button>
+            <button data-part="output" class="anatomy-bar bar-output h-full flex items-center justify-center text-white text-xs font-bold hover:brightness-110 transition" style="width: 66%" title="Tool Outputs (~66%)">Tool Outputs ~66%</button>
+            <button data-part="reply"  class="anatomy-bar bar-reply  h-full flex items-center justify-center text-white text-xs font-bold hover:brightness-110 transition" style="width: 5%" title="Assistant Replies (~5%)">5%</button>
+          </div>
+        </div>
+
+        <!-- 6 Interactive Selector Pills + Detail Pane -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2" id="anatomy-buttons">
+            <!-- Populated by JS -->
+          </div>
+          <div class="lg:col-span-7 rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 sm:p-5 flex flex-col justify-between space-y-4 min-w-0" id="anatomy-detail">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- SECTION 3: INTERACTIVE CONTEXT SNOWBALL SIMULATOR                -->
+    <!-- ================================================================ -->
+    <section id="simulator" class="space-y-4 scroll-mt-16">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Chapter 3 • Watch It Happen Live</span>
+          <h2 class="text-xl sm:text-2xl font-bold mt-0.5">Interactive Context Snowball Lab</h2>
+          <p class="text-sm text-[var(--muted-foreground)] mt-0.5">
+            Step through an agent loop call by call. Watch how a single tool call stays pinned inside the payload forever!
+          </p>
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-6 space-y-5">
+        <!-- Control Toolbar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--border)]">
+          <!-- Scenario Picker -->
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <span class="text-[var(--muted-foreground)] font-semibold mr-1">Scenario:</span>
+            <button data-scenario="toolHeavy" class="scenario-btn px-3 py-1.5 rounded-lg border border-[var(--border)] font-semibold transition tab-active">
+              🔥 Tool-Heavy Agent
+            </button>
+            <button data-scenario="manyTools" class="scenario-btn px-3 py-1.5 rounded-lg border border-[var(--border)] font-semibold transition bg-[var(--background)]">
+              🛠️ 40-Tool Schema Tax
+            </button>
+            <button data-scenario="simpleChat" class="scenario-btn px-3 py-1.5 rounded-lg border border-[var(--border)] font-semibold transition bg-[var(--background)]">
+              💬 Simple Chat (No Tools)
+            </button>
+          </div>
+
+          <!-- Playback Controls -->
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button id="sim-prev" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-semibold hover:opacity-80 transition disabled:opacity-40">◀ Prev</button>
+            <button id="sim-play" class="px-3.5 py-1.5 rounded-lg font-bold transition shadow-sm" style="background: var(--primary); color: var(--primary-foreground);">▶ Auto-Play</button>
+            <button id="sim-next" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] font-semibold hover:opacity-80 transition disabled:opacity-40">Next Call ▶</button>
+            <button id="sim-reset" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">↺ Reset</button>
+          </div>
+        </div>
+
+        <!-- Step Progress Strip -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <span id="sim-step-title" class="font-bold text-sm">API Call #1 of 8 — User asks a question</span>
+            <span id="sim-step-badge" class="font-mono px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)]">Call 1 / 8</span>
+          </div>
+          <div id="sim-timeline-dots" class="grid grid-cols-8 gap-1.5"></div>
+        </div>
+
+        <!-- 4 Live Telemetry KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5">
+            <div class="text-xs text-[var(--muted-foreground)]">This API Call Input</div>
+            <div id="kpi-call-tokens" class="text-xl sm:text-2xl font-extrabold font-mono tabular-nums mt-1">3,400</div>
+            <div id="kpi-call-delta" class="text-xs text-[var(--muted-foreground)] mt-0.5">tokens sent right now</div>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5">
+            <div class="text-xs text-[var(--muted-foreground)]">Cumulative Billed</div>
+            <div id="kpi-cum-tokens" class="text-xl sm:text-2xl font-extrabold font-mono tabular-nums mt-1" style="color: #ef4444;">3,400</div>
+            <div id="kpi-cum-mult" class="text-xs text-[var(--muted-foreground)] mt-0.5">1.0× of unique data</div>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5">
+            <div class="text-xs text-[var(--muted-foreground)]">Tool Output Share</div>
+            <div id="kpi-tool-pct" class="text-xl sm:text-2xl font-extrabold font-mono tabular-nums mt-1" style="color: #f59e0b;">0%</div>
+            <div class="text-xs text-[var(--muted-foreground)] mt-0.5">of current prompt</div>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5">
+            <div class="text-xs text-[var(--muted-foreground)]">Est. Run Cost ($3/1M)</div>
+            <div id="kpi-cost" class="text-xl sm:text-2xl font-extrabold font-mono tabular-nums mt-1" style="color: #10b981;">$0.010</div>
+            <div id="kpi-window-fill" class="text-xs text-[var(--muted-foreground)] mt-0.5">3% of 128k window</div>
+          </div>
+        </div>
+
+        <!-- Main Visual Split: Animated Snowball Canvas (Left) + Live API Payload Stack (Right) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <!-- Left: Canvas Snowball Animation + Context Window Gauge -->
+          <div class="lg:col-span-6 rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 flex flex-col justify-between space-y-3 min-w-0">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold">Snowball Growth Visualizer</span>
+              <span class="text-[var(--muted-foreground)]">Rings = context layers</span>
+            </div>
+            <div class="w-full relative">
+              <canvas id="snowball-canvas" class="w-full rounded-lg block" style="height: 250px;"></canvas>
+            </div>
+            <!-- Context Window Fill Gauge -->
+            <div class="space-y-1.5 pt-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold">Context Window Fill (128k Example Limit)</span>
+                <span id="gauge-label" class="font-mono font-bold">2.7%</span>
+              </div>
+              <div class="w-full h-3.5 rounded-full bg-[var(--card)] border border-[var(--border)] overflow-hidden relative">
+                <!-- Attention degradation marker at 50% -->
+                <div class="absolute top-0 bottom-0 border-l border-dashed border-amber-500 z-10" style="left: 50%;" title="Quality & latency drag zone"></div>
+                <div id="gauge-fill" class="h-full rounded-full transition-all duration-500" style="width: 3%; background: linear-gradient(90deg, #14b8a6, #f59e0b, #ef4444);"></div>
+              </div>
+              <div class="flex justify-between text-xs text-[var(--muted-foreground)]">
+                <span>0k</span>
+                <span>⚠️ ~64k+ Latency &amp; Noise Zone</span>
+                <span>128k Wall</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Inside API Call #N (Stacked Message Blocks + JSON Toggle) -->
+          <div class="lg:col-span-6 rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 flex flex-col space-y-3 min-w-0">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="font-bold" id="stack-header">Inside POST /v1/generate (Call #1)</span>
+              <div class="inline-flex rounded-lg border border-[var(--border)] overflow-hidden">
+                <button id="view-blocks-btn" class="px-2.5 py-1 font-semibold tab-active transition">Visual Blocks</button>
+                <button id="view-json-btn" class="px-2.5 py-1 font-semibold bg-[var(--card)] transition">Raw JSON</button>
+              </div>
+            </div>
+
+            <!-- Visual Blocks List -->
+            <div id="sim-payload-blocks" class="space-y-1.5 flex-1"></div>
+
+            <!-- Raw JSON View (hidden by default) -->
+            <pre id="sim-payload-json" class="hidden flex-1 text-xs font-mono p-3 rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-x-auto leading-relaxed whitespace-pre-wrap"></pre>
+
+            <!-- Call Narration -->
+            <div id="sim-narration" class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-xs leading-relaxed"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- SECTION 4: THE QUADRATIC O(N^2) EXPLORER                         -->
+    <!-- ================================================================ -->
+    <section id="math" class="space-y-4 scroll-mt-16">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Chapter 4 • The Hidden Multiplier</span>
+        <h2 class="text-xl sm:text-2xl font-bold mt-0.5">Why Costs Explode Quadratically: Linear Turns → O(N²) Billing</h2>
+        <p class="text-sm text-[var(--muted-foreground)] mt-1">
+          Each turn adds a constant chunk of tokens — so individual requests grow in a straight line.
+          But because you <strong class="text-[var(--foreground)]">re-pay for every previous turn</strong> on every new call, total billed tokens form a triangle: <span class="font-mono font-semibold text-[var(--foreground)]">N × (N + 1) / 2</span>!
+        </p>
+      </div>
+
+      <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-6 space-y-6">
+        <!-- Sliders Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pb-5 border-b border-[var(--border)] text-xs">
+          <label class="space-y-1.5 block min-w-0">
+            <div class="flex justify-between">
+              <span class="font-semibold">Agent Loop Turns (N)</span>
+              <span id="val-turns" class="font-mono font-bold">10 turns</span>
+            </div>
+            <input id="sl-turns" type="range" min="2" max="20" value="10" class="w-full accent-[var(--primary)]" />
+          </label>
+          <label class="space-y-1.5 block min-w-0">
+            <div class="flex justify-between">
+              <span class="font-semibold">Fixed Overhead (Sys+Tools)</span>
+              <span id="val-fixed" class="font-mono font-bold">4,000 tok</span>
+            </div>
+            <input id="sl-fixed" type="range" min="500" max="20000" step="500" value="4000" class="w-full accent-[var(--primary)]" />
+          </label>
+          <label class="space-y-1.5 block min-w-0">
+            <div class="flex justify-between">
+              <span class="font-semibold">Avg. Added per Turn</span>
+              <span id="val-perturn" class="font-mono font-bold">6,000 tok</span>
+            </div>
+            <input id="sl-perturn" type="range" min="500" max="15000" step="500" value="6000" class="w-full accent-[var(--primary)]" />
+          </label>
+          <label class="space-y-1.5 block min-w-0">
+            <div class="flex justify-between">
+              <span class="font-semibold">Input Price / 1M Tokens</span>
+              <span id="val-price" class="font-mono font-bold">$3.00</span>
+            </div>
+            <input id="sl-price" type="range" min="0.5" max="10" step="0.5" value="3" class="w-full accent-[var(--primary)]" />
+          </label>
+        </div>
+
+        <!-- Prompt Caching Toggle + Live Summary -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer select-none px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+            <input id="chk-cache" type="checkbox" class="accent-[var(--primary)] w-4 h-4" />
+            <span>Compare with 80% Prompt Cache Discount on Re-Sent Prefix</span>
+          </label>
+          <div id="math-headline" class="text-xs sm:text-sm font-mono font-bold px-3 py-1.5 rounded-lg tint-output border"></div>
+        </div>
+
+        <!-- Dual SVG Charts -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 space-y-2 min-w-0">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold">Tokens Sent per Individual Call</span>
+              <span class="px-2 py-0.5 rounded tint-tools border font-mono">Linear O(N)</span>
+            </div>
+            <div id="chart-per-turn" class="w-full overflow-x-auto"></div>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 space-y-2 min-w-0">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold">Cumulative Tokens Billed Across Run</span>
+              <span class="px-2 py-0.5 rounded tint-output border font-mono">Quadratic O(N²)</span>
+            </div>
+            <div id="chart-cumulative" class="w-full overflow-x-auto"></div>
+          </div>
+        </div>
+
+        <!-- Caching Nuance Callout -->
+        <div id="cache-note" class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-4 text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed">
+          <strong class="text-[var(--foreground)]">Rule of thumb:</strong>
+          Notice how <span id="math-unique-str" class="font-mono font-bold text-[var(--foreground)]"></span> of unique conversation data turns into
+          <span id="math-billed-str" class="font-mono font-bold" style="color: #ef4444;"></span> billed across the loop — a
+          <span id="math-amp-str" class="font-mono font-bold text-[var(--foreground)]"></span> amplification factor!
+          <span id="cache-extra" class="hidden block mt-2 pt-2 border-t border-[var(--border)]"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- SECTION 5: THE 4 REAL-WORLD CONSEQUENCES + PRINCIPLES            -->
+    <!-- ================================================================ -->
+    <section id="impact" class="space-y-4 scroll-mt-16 pb-8">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Chapter 5 • Beyond Just Dollars</span>
+        <h2 class="text-xl sm:text-2xl font-bold mt-0.5">The 4 Ways the Context Snowball Breaks Production Agents</h2>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="rounded-2xl border p-5 space-y-2 tint-output">
+          <div class="flex items-center gap-2.5">
+            <span class="w-9 h-9 rounded-xl flex items-center justify-center text-lg badge-solid-output">💸</span>
+            <h3 class="font-bold text-base">1. Runaway Quadratic Cost</h3>
+          </div>
+          <p class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed">
+            A single 10,000-token API response returned on Turn 1 of a 12-turn agent task doesn't cost 10k tokens — it rides along on all 12 calls and costs <strong class="text-[var(--foreground)]">120,000 input tokens</strong>. Multiply that by 10,000 daily users and budgets evaporate overnight.
+          </p>
+        </div>
+
+        <div class="rounded-2xl border p-5 space-y-2 tint-call">
+          <div class="flex items-center gap-2.5">
+            <span class="w-9 h-9 rounded-xl flex items-center justify-center text-lg badge-solid-call">🐢</span>
+            <h3 class="font-bold text-base">2. Rising Time-to-First-Token Latency</h3>
+          </div>
+          <p class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed">
+            Before the model can generate its very first output token, it must process ("prefill") the entire prompt. As the snowball grows from 5k → 80k tokens, users feel sluggish 5–15 second pauses between every single agent step.
+          </p>
+        </div>
+
+        <div class="rounded-2xl border p-5 space-y-2 tint-system">
+          <div class="flex items-center gap-2.5">
+            <span class="w-9 h-9 rounded-xl flex items-center justify-center text-lg badge-solid-system">🌫️</span>
+            <h3 class="font-bold text-base">3. Context Rot &amp; "Lost in the Middle"</h3>
+          </div>
+          <p class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed">
+            Even if a model advertises a 1M-token window, reasoning accuracy degrades long before the limit. When 85% of the prompt is stale JSON noise, the model overlooks system rules, confuses old errors with current state, or hallucinates tool arguments.
+          </p>
+        </div>
+
+        <div class="rounded-2xl border p-5 space-y-2 tint-tools">
+          <div class="flex items-center gap-2.5">
+            <span class="w-9 h-9 rounded-xl flex items-center justify-center text-lg badge-solid-tools">🧱</span>
+            <h3 class="font-bold text-base">4. Hard Context Overflow Crashes</h3>
+          </div>
+          <p class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed">
+            Sooner or later, one huge scraped webpage, stack trace, or SQL dump pushes the snowball over the model's hard token ceiling — throwing a fatal <code class="font-mono text-xs px-1 py-0.5 rounded bg-[var(--card)]">context_length_exceeded</code> error right in the middle of a multi-step workflow.
+          </p>
+        </div>
+      </div>
+
+      <!-- Universal Engineering Takeaways -->
+      <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 sm:p-6 space-y-3">
+        <div class="flex items-center gap-2">
+          <span class="w-7 h-7 rounded-lg flex items-center justify-center text-sm badge-solid-reply">✓</span>
+          <h3 class="font-bold text-base">Foundational Mental Model to Take Away</h3>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs sm:text-sm">
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5 space-y-1">
+            <div class="font-bold">1. Treat Context Like RAM, Not a Hard Drive</div>
+            <p class="text-[var(--muted-foreground)]">Keep only what the model needs for <em>this</em> decision in the prompt. Store large raw payloads outside chat history and fetch slices on demand.</p>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5 space-y-1">
+            <div class="font-bold">2. Trim Tool Outputs at the Source</div>
+            <p class="text-[var(--muted-foreground)]">Tool responses are almost always the #1 snowball culprit. Filter, paginate, and return only signal — never raw 500-field API dumps.</p>
+          </div>
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3.5 space-y-1">
+            <div class="font-bold">3. Budget Both Fixed &amp; Growing Tokens</div>
+            <p class="text-[var(--muted-foreground)]">Every extra tool schema is a permanent tax on every call; every unpruned turn is a recurring tax on all future calls. Keep both lean!</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. CHAPTER 1: STATELESS WIRE TRAFFIC DEMO
+    // =========================================================================
+    const wireTurns = {
+      1: {
+        reqTokens: '2,100 tokens',
+        resTokens: '~80 tokens',
+        packetLabel: '📦 [Sys + Tools + Msg 1]',
+        binder: [
+          { cls: 'tint-system', label: 'System Prompt', tok: '600' },
+          { cls: 'tint-tools',  label: 'Tool Schemas (8 tools)', tok: '1,400' },
+          { cls: 'tint-user',   label: 'User: "Why did checkout fail?"', tok: '100' },
+        ],
+        caption: 'Turn 1 starts clean: your app sends the System Prompt, Tool Definitions, and the User’s first question. The LLM replies with a tool call (80 tokens) and immediately forgets everything.'
+      },
+      2: {
+        reqTokens: '11,680 tokens',
+        resTokens: '~110 tokens',
+        packetLabel: '📦 [Sys + Tools + Turn 1 + 9.5k Log Dump]',
+        binder: [
+          { cls: 'tint-system', label: 'System Prompt (re-sent!)', tok: '600' },
+          { cls: 'tint-tools',  label: 'Tool Schemas (re-sent!)', tok: '1,400' },
+          { cls: 'tint-user',   label: 'User Msg #1 (re-sent!)', tok: '100' },
+          { cls: 'tint-call',   label: 'Tool Call: get_logs()', tok: '80' },
+          { cls: 'tint-output', label: 'Tool Output: 120 JSON log lines', tok: '9,500' },
+        ],
+        caption: 'Turn 2 jumps 5.5×! Your app ran get_logs(), appended the 9,500-token JSON response to the transcript, and had to re-send EVERYTHING from Turn 1 plus the new log dump.'
+      },
+      3: {
+        reqTokens: '23,890 tokens',
+        resTokens: '~180 tokens',
+        packetLabel: '📦 [ALL of Turns 1–2 + 12k Metrics Dump]',
+        binder: [
+          { cls: 'tint-system', label: 'System + Tool Schemas (re-sent ×3!)', tok: '2,000' },
+          { cls: 'tint-user',   label: 'Turn 1 History (re-sent ×3!)', tok: '180' },
+          { cls: 'tint-output', label: 'Old Log Dump (STILL re-sent!)', tok: '9,500' },
+          { cls: 'tint-call',   label: 'Tool Call: get_db_metrics()', tok: '110' },
+          { cls: 'tint-output', label: 'Tool Output: DB trace JSON', tok: '12,100' },
+        ],
+        caption: 'Turn 3: Now BOTH the old 9.5k log dump AND the new 12.1k DB trace travel over the wire together — even if the agent already finished reading the first log dump!'
+      }
+    };
+
+    function renderWireTurn(turnNum) {
+      const data = wireTurns[turnNum];
+      document.querySelectorAll('.wire-turn-btn').forEach(btn => {
+        const active = Number(btn.dataset.wireTurn) === turnNum;
+        btn.classList.toggle('tab-active', active);
+        btn.classList.toggle('bg-[var(--card)]', !active);
+      });
+      document.getElementById('wire-req-size').textContent = data.reqTokens;
+      document.getElementById('wire-res-size').textContent = data.resTokens;
+      const pkt = document.getElementById('wire-req-packet');
+      pkt.innerHTML = `<span>${data.packetLabel}</span>`;
+      pkt.className = 'packet-right absolute left-2 flex items-center gap-1 px-2.5 py-1.5 rounded-lg border shadow-sm text-xs font-mono font-semibold whitespace-nowrap ' +
+        (turnNum === 1 ? 'tint-tools' : turnNum === 2 ? 'tint-call' : 'tint-output');
+
+      const binderEl = document.getElementById('wire-app-binder');
+      binderEl.innerHTML = data.binder.map(item => `
+        <div class="flex items-center justify-between gap-2 px-2 py-1 rounded-md border ${item.cls} anim-pop">
+          <span class="truncate font-medium">${item.label}</span>
+          <span class="font-mono shrink-0 opacity-80">${item.tok}</span>
+        </div>
+      `).join('');
+
+      document.querySelector('#wire-caption span:last-child').textContent = data.caption;
+    }
+
+    document.querySelectorAll('.wire-turn-btn').forEach(btn => {
+      btn.addEventListener('click', () => renderWireTurn(Number(btn.dataset.wireTurn)));
+    });
+
+    // =========================================================================
+    // 2. CHAPTER 2: ANATOMY OF CONTEXT PARTS
+    // =========================================================================
+    const contextParts = [
+      {
+        id: 'system',
+        name: 'System Prompt',
+        colorClass: 'tint-system',
+        badgeClass: 'badge-solid-system',
+        icon: '📜',
+        share: '~5–10%',
+        behavior: 'Fixed per call (re-sent every turn)',
+        who: 'Application Developer',
+        summary: 'Defines the agent’s persona, behavioral guardrails, output format, and domain instructions. Small on its own, but paid for on every single API call.',
+        json: `{\n  "role": "system",\n  "content": "You are a concise customer support agent.\\nNever guess order IDs. Always cite error codes."\n}`
+      },
+      {
+        id: 'tools',
+        name: 'Tool Definitions (Schemas)',
+        colorClass: 'tint-tools',
+        badgeClass: 'badge-solid-tools',
+        icon: '🧰',
+        share: '~10–25%',
+        behavior: 'Fixed tax on EVERY call — even if unused!',
+        who: 'Application Developer / Tool Servers',
+        summary: 'Every tool you attach is serialized into JSON Schema (name, description, parameters, types) inside the prompt so the LLM knows how to call it. Attaching 40 tools can cost 8,000–15,000 tokens before Turn 1 even begins!',
+        json: `"tools": [{\n  "name": "query_order_logs",\n  "description": "Fetch service logs for a customer order",\n  "parameters": {\n    "type": "object",\n    "properties": { "order_id": { "type": "string" } },\n    "required": ["order_id"]\n  }\n}]`
+      },
+      {
+        id: 'user',
+        name: 'User Messages',
+        colorClass: 'tint-user',
+        badgeClass: 'badge-solid-user',
+        icon: '💬',
+        share: '~1–5%',
+        behavior: 'Grows gently each human turn',
+        who: 'End User',
+        summary: 'What the human actually typed in the chat box. Surprisingly, human messages are usually the smallest slice of an agent’s context window!',
+        json: `{\n  "role": "user",\n  "content": "Order #8492 failed at checkout. Can you find out why?"\n}`
+      },
+      {
+        id: 'call',
+        name: 'Assistant Reasoning & Tool Calls',
+        colorClass: 'tint-call',
+        badgeClass: 'badge-solid-call',
+        icon: '⚡',
+        share: '~3–8%',
+        behavior: 'Appended each agent step',
+        who: 'LLM Output (fed back as input next turn)',
+        summary: 'When the model decides to use a tool, it emits structured function-call JSON (and optionally hidden reasoning/thought tokens). Your app must echo this call back into history so the model knows what it asked for.',
+        json: `{\n  "role": "assistant",\n  "tool_calls": [{\n    "id": "call_01",\n    "name": "query_order_logs",\n    "arguments": { "order_id": "8492" }\n  }]\n}`
+      },
+      {
+        id: 'output',
+        name: 'Tool Outputs (Observations)',
+        colorClass: 'tint-output',
+        badgeClass: 'badge-solid-output',
+        icon: '🌋',
+        share: '~60–85% (The Monster!)',
+        behavior: 'Explodes fast & rides along forever!',
+        who: 'External APIs, Databases, File Readers, Search',
+        summary: 'THE #1 DRIVER OF THE CONTEXT SNOWBALL! APIs were designed for software, not token budgets — they return 200-field JSON objects, verbose logs, HTML, or huge search snippets that get stuck in history for every remaining turn.',
+        json: `{\n  "role": "tool",\n  "tool_call_id": "call_01",\n  "content": "{\\"events\\":[{\\"ts\\":\\"10:01:02\\",\\"level\\":\\"INFO\\",\\"trace\\":\\"...\\"}, /* ...148 noisy rows... */ {\\"level\\":\\"ERROR\\",\\"msg\\":\\"Card expired\\"}]}"\n}`
+      },
+      {
+        id: 'reply',
+        name: 'Assistant Final Replies',
+        colorClass: 'tint-reply',
+        badgeClass: 'badge-solid-reply',
+        icon: '✨',
+        share: '~3–8%',
+        behavior: 'Appended after each user turn',
+        who: 'LLM Output',
+        summary: 'The polished, human-readable answer shown in the UI. Much smaller than raw tool outputs, yet also re-sent as history on follow-up turns.',
+        json: `{\n  "role": "assistant",\n  "content": "Order #8492 failed because the payment gateway returned CARD_EXPIRED at 10:01:44 UTC."\n}`
+      }
+    ];
+
+    function renderAnatomy(selectedId) {
+      const btnContainer = document.getElementById('anatomy-buttons');
+      btnContainer.innerHTML = contextParts.map(p => {
+        const isSel = p.id === selectedId;
+        return `
+          <button data-part="${p.id}" class="anatomy-pill w-full text-left px-3 py-2.5 rounded-xl border transition flex items-center justify-between gap-2 ${isSel ? p.colorClass + ' ring-2 ring-offset-1 ring-[var(--primary)]' : 'border-[var(--border)] bg-[var(--background)] hover:opacity-90'}">
+            <span class="flex items-center gap-2 min-w-0">
+              <span class="w-6 h-6 rounded-md flex items-center justify-center text-xs shrink-0 ${p.badgeClass}">${p.icon}</span>
+              <span class="font-semibold text-xs sm:text-sm truncate">${p.name}</span>
+            </span>
+            <span class="font-mono text-xs shrink-0 text-[var(--muted-foreground)]">${p.share}</span>
+          </button>
+        `;
+      }).join('');
+
+      btnContainer.querySelectorAll('.anatomy-pill').forEach(b => {
+        b.addEventListener('click', () => renderAnatomy(b.dataset.part));
+      });
+
+      const part = contextParts.find(p => p.id === selectedId);
+      const detail = document.getElementById('anatomy-detail');
+      detail.innerHTML = `
+        <div class="space-y-3 anim-pop">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-lg flex items-center justify-center text-base ${part.badgeClass}">${part.icon}</span>
+              <div>
+                <h3 class="font-bold text-base">${part.name}</h3>
+                <div class="text-xs text-[var(--muted-foreground)]">Created by: <strong class="text-[var(--foreground)]">${part.who}</strong></div>
+              </div>
+            </div>
+            <span class="text-xs font-mono font-bold px-2.5 py-1 rounded-full border ${part.colorClass}">${part.behavior}</span>
+          </div>
+          <p class="text-sm text-[var(--muted-foreground)] leading-relaxed">${part.summary}</p>
+        </div>
+        <div class="space-y-1.5">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">What it looks like in the API JSON</div>
+          <pre class="text-xs font-mono p-3 rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-x-auto leading-relaxed">${part.json}</pre>
+        </div>
+      `;
+    }
+
+    document.querySelectorAll('.anatomy-bar').forEach(b => {
+      b.addEventListener('click', () => renderAnatomy(b.dataset.part));
+    });
+
+    // =========================================================================
+    // 3. CHAPTER 3: INTERACTIVE CONTEXT SNOWBALL SIMULATOR
+    // =========================================================================
+    const scenarios = {
+      toolHeavy: {
+        name: 'Tool-Heavy Agent',
+        steps: [
+          {
+            title: 'Call #1 — User asks a debugging question',
+            narration: 'The run starts cleanly with System Prompt (1.0k), 10 Tool Definitions (2.2k), and a short user message (0.1k). Total: 3.3k tokens.',
+            added: [
+              { type: 'system', label: 'System Prompt (Agent rules & persona)', tokens: 1000, role: 'system' },
+              { type: 'tools',  label: 'Tool Schemas (10 available tools)', tokens: 2200, role: 'tools' },
+              { type: 'user',   label: 'User: "Why are checkout requests timing out?"', tokens: 120, role: 'user' }
+            ]
+          },
+          {
+            title: 'Call #2 — Tool #1 returns raw service logs',
+            narration: 'The agent called fetch_service_logs("checkout"). The API dumped 180 JSON log entries (11,500 tokens!). Everything from Call #1 is re-sent alongside this huge blob.',
+            added: [
+              { type: 'call',   label: 'Tool Call: fetch_service_logs("checkout")', tokens: 80, role: 'assistant' },
+              { type: 'output', label: 'Tool Output: 180 raw JSON log lines', tokens: 11500, role: 'tool' }
+            ]
+          },
+          {
+            title: 'Call #3 — Tool #2 returns database telemetry',
+            narration: 'Notice the snowball! The agent now inspects DB metrics (9,800 tokens). The 11,500-token log dump from Call #2 is STILL being re-sent in full!',
+            added: [
+              { type: 'call',   label: 'Tool Call: get_db_pool_metrics("prod")', tokens: 90, role: 'assistant' },
+              { type: 'output', label: 'Tool Output: 24h DB pool metrics JSON', tokens: 9800, role: 'tool' }
+            ]
+          },
+          {
+            title: 'Call #4 — Tool #3 searches recent deployments',
+            narration: 'Another 8,400-token JSON list of recent commits & PR diffs arrives. Over 88% of this API request is now tool output data.',
+            added: [
+              { type: 'call',   label: 'Tool Call: list_recent_deploys(limit=25)', tokens: 95, role: 'assistant' },
+              { type: 'output', label: 'Tool Output: 25 deploy manifests + diffs', tokens: 8400, role: 'tool' }
+            ]
+          },
+          {
+            title: 'Call #5 — User asks a follow-up question',
+            narration: 'The agent gave a great root-cause answer (350 tokens). Now the user asks "Can you also check billing?" — and EVERY old tool output from Turn 1 rides along again!',
+            added: [
+              { type: 'reply',  label: 'Assistant: "Root cause is PR #412 pool leak..."', tokens: 350, role: 'assistant' },
+              { type: 'user',   label: 'User: "Check if billing service is affected too"', tokens: 95, role: 'user' }
+            ]
+          },
+          {
+            title: 'Call #6 — Tool #4 dumps billing logs',
+            narration: 'Billing returns another 13,200-token log payload. Single-call input is now 47k tokens — and cumulative billed tokens just blew past 160k!',
+            added: [
+              { type: 'call',   label: 'Tool Call: fetch_service_logs("billing")', tokens: 85, role: 'assistant' },
+              { type: 'output', label: 'Tool Output: 210 raw billing log lines', tokens: 13200, role: 'tool' }
+            ]
+          },
+          {
+            title: 'Call #7 — Tool #5 fetches incident runbook',
+            narration: 'We crossed 50% of a 128k window! Latency climbs and 91% of the prompt is accumulated tool payloads.',
+            added: [
+              { type: 'call',   label: 'Tool Call: read_runbook("db-pool-exhaustion")', tokens: 90, role: 'assistant' },
+              { type: 'output', label: 'Tool Output: Full HTML/Markdown runbook', tokens: 14600, role: 'tool' }
+            ]
+          },
+          {
+            title: 'Call #8 — Final follow-up: "Draft a Slack update"',
+            narration: 'The user only asked for a 3-sentence Slack message (80 tokens), yet your app had to ship 62,100+ tokens — paying for Turn 2’s raw logs for the 7th time in a row!',
+            added: [
+              { type: 'reply',  label: 'Assistant: "Billing is healthy; rollback steps..."', tokens: 420, role: 'assistant' },
+              { type: 'user',   label: 'User: "Great, draft a short Slack update"', tokens: 80, role: 'user' }
+            ]
+          }
+        ]
+      },
+      manyTools: {
+        name: '40-Tool Schema Tax',
+        steps: [
+          {
+            title: 'Call #1 — Massive upfront tool schema tax!',
+            narration: 'Before the user even speaks, attaching 40 rich tool schemas (CRM, Jira, Slack, SQL, GitHub...) adds a PERMANENT 14,000-token tax on every single API call!',
+            added: [
+              { type: 'system', label: 'System Prompt + tool routing guidelines', tokens: 1800, role: 'system' },
+              { type: 'tools',  label: '40 Tool JSON Schemas (loaded every call!)', tokens: 14000, role: 'tools' },
+              { type: 'user',   label: 'User: "What is our Q4 renewal rate?"', tokens: 60, role: 'user' }
+            ]
+          },
+          {
+            title: 'Call #2 — Small SQL result, huge fixed tax',
+            narration: 'Even though the SQL tool returned a crisp 1,200-token table, you paid for all 14,000 tokens of unused tool schemas a second time.',
+            added: [
+              { type: 'call',   label: 'Tool Call: run_analytics_query(...)', tokens: 110, role: 'assistant' },
+              { type: 'output', label: 'Tool Output: Q4 renewal summary JSON', tokens: 1200, role: 'tool' }
+            ]
+          },
+          {
+            title: 'Call #3 — CRM lookup adds more weight',
+            narration: 'Another tool call = another 14,000 tokens of schemas re-billed alongside growing history.',
+            added: [
+              { type: 'call',   label: 'Tool Call: list_churned_accounts()', tokens: 90, role: 'assistant' },
+              { type: 'output', label: 'Tool Output: 45 CRM account records', tokens: 5600, role: 'tool' }
+            ]
+          },
+          {
+            title: 'Call #4 — Agent drafts summary & user replies',
+            narration: 'Notice how the blue Tool Definitions bar dominates the entire snowball from Call #1 onward.',
+            added: [
+              { type: 'reply',  label: 'Assistant: "Q4 renewal rate was 91.4%..."', tokens: 320, role: 'assistant' },
+              { type: 'user',   label: 'User: "Post this to #exec-updates"', tokens: 55, role: 'user' }
+            ]
+          },
+          {
+            title: 'Call #5 — Slack tool call',
+            narration: 'Sending a single Slack message still re-ships all 40 tool schemas + all prior CRM records!',
+            added: [
+              { type: 'call',   label: 'Tool Call: post_slack_message("#exec-updates")', tokens: 120, role: 'assistant' },
+              { type: 'output', label: 'Tool Output: { ok: true, ts: "17331..." }', tokens: 140, role: 'tool' }
+            ]
+          },
+          {
+            title: 'Call #6 — User asks to create Jira ticket',
+            narration: 'By Call #6, the 40 tool schemas alone have been billed 6 × 14,000 = 84,000 tokens!',
+            added: [
+              { type: 'reply',  label: 'Assistant: "Posted to #exec-updates!"', tokens: 60, role: 'assistant' },
+              { type: 'user',   label: 'User: "Also open a follow-up Jira task"', tokens: 70, role: 'user' }
+            ]
+          },
+          {
+            title: 'Call #7 — Jira API returns verbose ticket JSON',
+            narration: 'Jira returns 4,200 tokens of issue metadata, custom fields, and avatar URLs.',
+            added: [
+              { type: 'call',   label: 'Tool Call: create_jira_issue(...)', tokens: 130, role: 'assistant' },
+              { type: 'output', label: 'Tool Output: Full Jira REST object', tokens: 4200, role: 'tool' }
+            ]
+          },
+          {
+            title: 'Call #8 — Simple "Thanks!" turn',
+            narration: 'A 1-word "Thanks!" still costs 28,000+ input tokens because of the 40 tool schemas + full conversation history.',
+            added: [
+              { type: 'reply',  label: 'Assistant: "Created PROJ-819."', tokens: 75, role: 'assistant' },
+              { type: 'user',   label: 'User: "Thanks!"', tokens: 15, role: 'user' }
+            ]
+          }
+        ]
+      },
+      simpleChat: {
+        name: 'Simple Chat (No Tools)',
+        steps: [
+          {
+            title: 'Call #1 — Plain chat starts tiny',
+            narration: 'Without tool schemas or big API payloads, Turn 1 is only 550 tokens total.',
+            added: [
+              { type: 'system', label: 'System Prompt (Helpful assistant)', tokens: 450, role: 'system' },
+              { type: 'user',   label: 'User: "Explain REST vs GraphQL simply"', tokens: 100, role: 'user' }
+            ]
+          },
+          {
+            title: 'Call #2 — Gentle linear growth',
+            narration: 'Even without tools, the entire Q&A from Turn 1 is re-sent on Turn 2.',
+            added: [
+              { type: 'reply',  label: 'Assistant: Clear 2-paragraph comparison', tokens: 380, role: 'assistant' },
+              { type: 'user',   label: 'User: "Give me a quick analogy"', tokens: 60, role: 'user' }
+            ]
+          },
+          {
+            title: 'Call #3 — Turn 3',
+            narration: 'Context is still under 1.5k tokens — completely comfortable and cheap.',
+            added: [
+              { type: 'reply',  label: 'Assistant: Restaurant menu analogy', tokens: 320, role: 'assistant' },
+              { type: 'user',   label: 'User: "Which is better for mobile apps?"', tokens: 70, role: 'user' }
+            ]
+          },
+          {
+            title: 'Call #4 — Turn 4',
+            narration: 'Compare this gentle slope with the Tool-Heavy Agent scenario (where Call #4 was already 33k tokens!).',
+            added: [
+              { type: 'reply',  label: 'Assistant: Bandwidth & over-fetching explanation', tokens: 410, role: 'assistant' },
+              { type: 'user',   label: 'User: "What about caching?"', tokens: 55, role: 'user' }
+            ]
+          },
+          {
+            title: 'Call #5 — Turn 5',
+            narration: 'Notice it still grows quadratically over 50+ turns, just at a much smaller scale per turn.',
+            added: [
+              { type: 'reply',  label: 'Assistant: HTTP CDN caching vs persisted queries', tokens: 440, role: 'assistant' },
+              { type: 'user',   label: 'User: "Summarize in 3 bullet points"', tokens: 65, role: 'user' }
+            ]
+          },
+          {
+            title: 'Call #6 — Turn 6',
+            narration: 'Only ~2.6k tokens on Call #6 — showing why the Context Snowball is uniquely brutal for tool-calling agents!',
+            added: [
+              { type: 'reply',  label: 'Assistant: 3 concise bullets', tokens: 190, role: 'assistant' },
+              { type: 'user',   label: 'User: "Can you translate that to Spanish?"', tokens: 75, role: 'user' }
+            ]
+          },
+          {
+            title: 'Call #7 — Turn 7',
+            narration: 'Still under 3k tokens! Every previous message rides along, but without giant JSON dumps.',
+            added: [
+              { type: 'reply',  label: 'Assistant: Spanish translation', tokens: 210, role: 'assistant' },
+              { type: 'user',   label: 'User: "Make it even shorter"', tokens: 50, role: 'user' }
+            ]
+          },
+          {
+            title: 'Call #8 — Turn 8',
+            narration: 'Total cumulative tokens across 8 turns: ~14k (vs. ~257k in the Tool-Heavy Agent — an 18× difference!).',
+            added: [
+              { type: 'reply',  label: 'Assistant: Ultra-short version', tokens: 130, role: 'assistant' },
+              { type: 'user',   label: 'User: "Perfect, thanks!"', tokens: 25, role: 'user' }
+            ]
+          }
+        ]
+      }
+    };
+
+    const typeMeta = {
+      system: { color: '#8b5cf6', tint: 'tint-system', badge: 'badge-solid-system', short: 'SYS' },
+      tools:  { color: '#3b82f6', tint: 'tint-tools',  badge: 'badge-solid-tools',  short: 'TOOLS' },
+      user:   { color: '#14b8a6', tint: 'tint-user',   badge: 'badge-solid-user',   short: 'USER' },
+      call:   { color: '#f59e0b', tint: 'tint-call',   badge: 'badge-solid-call',   short: 'CALL' },
+      output: { color: '#ef4444', tint: 'tint-output', badge: 'badge-solid-output', short: 'OUTPUT' },
+      reply:  { color: '#10b981', tint: 'tint-reply',  badge: 'badge-solid-reply',  short: 'REPLY' }
+    };
+
+    let currentScenarioKey = 'toolHeavy';
+    let currentStepIdx = 0; // 0..7
+    let payloadViewMode = 'blocks'; // 'blocks' | 'json'
+    let playTimer = null;
+    let snowballAnim = { currentRadius: 24, targetRadius: 24, rotation: 0, progress: 0, targetProgress: 0 };
+
+    function computeSimulatorState(scenarioKey, stepIdx) {
+      const steps = scenarios[scenarioKey].steps;
+      let cumulativeBilled = 0;
+      let blocks = [];
+      for (let i = 0; i <= stepIdx; i++) {
+        const addedHere = steps[i].added.map(b => ({ ...b, addedAtStep: i }));
+        blocks = blocks.concat(addedHere);
+        const callTotal = blocks.reduce((acc, b) => acc + b.tokens, 0);
+        cumulativeBilled += callTotal;
+      }
+      const currentCallTokens = blocks.reduce((acc, b) => acc + b.tokens, 0);
+      const toolOutputTokens = blocks.filter(b => b.type === 'output').reduce((acc, b) => acc + b.tokens, 0);
+      const byType = { system: 0, tools: 0, user: 0, call: 0, output: 0, reply: 0 };
+      blocks.forEach(b => { byType[b.type] += b.tokens; });
+      return {
+        blocks,
+        currentCallTokens,
+        cumulativeBilled,
+        toolOutputPct: currentCallTokens ? Math.round((toolOutputTokens / currentCallTokens) * 100) : 0,
+        amplification: currentCallTokens ? (cumulativeBilled / currentCallTokens) : 1,
+        byType,
+        stepMeta: steps[stepIdx],
+        totalSteps: steps.length
+      };
+    }
+
+    function renderSimulator() {
+      const state = computeSimulatorState(currentScenarioKey, currentStepIdx);
+      const stepNum = currentStepIdx + 1;
+
+      // Scenario button styling
+      document.querySelectorAll('.scenario-btn').forEach(btn => {
+        const active = btn.dataset.scenario === currentScenarioKey;
+        btn.classList.toggle('tab-active', active);
+        btn.classList.toggle('bg-[var(--background)]', !active);
+      });
+
+      // Step title & controls
+      document.getElementById('sim-step-title').textContent = state.stepMeta.title;
+      document.getElementById('sim-step-badge').textContent = `Call ${stepNum} / ${state.totalSteps}`;
+      document.getElementById('sim-prev').disabled = currentStepIdx === 0;
+      document.getElementById('sim-next').disabled = currentStepIdx === state.totalSteps - 1;
+
+      // Timeline clickable progress pills
+      const dotsEl = document.getElementById('sim-timeline-dots');
+      dotsEl.innerHTML = Array.from({ length: state.totalSteps }, (_, i) => {
+        const isCurrent = i === currentStepIdx;
+        const isPast = i < currentStepIdx;
+        return `
+          <button data-jump="${i}" class="h-2.5 rounded-full transition-all ${isCurrent ? 'ring-2 ring-offset-1 ring-[var(--primary)]' : ''}"
+            style="background: ${isCurrent ? '#ef4444' : isPast ? '#3b82f6' : 'var(--border)'};"
+            title="Jump to Call #${i + 1}"></button>
+        `;
+      }).join('');
+      dotsEl.querySelectorAll('button').forEach(b => {
+        b.addEventListener('click', () => {
+          stopAutoPlay();
+          currentStepIdx = Number(b.dataset.jump);
+          renderSimulator();
+        });
+      });
+
+      // KPIs
+      document.getElementById('kpi-call-tokens').textContent = state.currentCallTokens.toLocaleString();
+      const newHere = state.stepMeta.added.reduce((a, b) => a + b.tokens, 0);
+      document.getElementById('kpi-call-delta').textContent = `+${newHere.toLocaleString()} new this call`;
+      document.getElementById('kpi-cum-tokens').textContent = state.cumulativeBilled.toLocaleString();
+      document.getElementById('kpi-cum-mult').textContent = `${state.amplification.toFixed(1)}× unique data billed`;
+      document.getElementById('kpi-tool-pct').textContent = `${state.toolOutputPct}%`;
+      const estCost = (state.cumulativeBilled / 1_000_000) * 3.0;
+      document.getElementById('kpi-cost').textContent = `$${estCost.toFixed(3)}`;
+
+      const fillPct = Math.min(100, (state.currentCallTokens / 128_000) * 100);
+      document.getElementById('kpi-window-fill').textContent = `${fillPct.toFixed(1)}% of 128k window`;
+      document.getElementById('gauge-label').textContent = `${fillPct.toFixed(1)}% (${(state.currentCallTokens / 1000).toFixed(1)}k / 128k)`;
+      const gaugeEl = document.getElementById('gauge-fill');
+      gaugeEl.style.width = `${Math.max(2, fillPct)}%`;
+
+      // Update snowball animation targets
+      const normalizedSize = Math.min(1, Math.sqrt(state.currentCallTokens / 65000));
+      snowballAnim.targetRadius = 18 + normalizedSize * 58;
+      snowballAnim.targetProgress = currentStepIdx / (state.totalSteps - 1);
+
+      // Right pane header & narration
+      document.getElementById('stack-header').textContent = `Inside POST /v1/generate (Call #${stepNum})`;
+      document.getElementById('sim-narration').innerHTML = `<strong class="text-[var(--foreground)]">What just happened:</strong> <span class="text-[var(--muted-foreground)]">${state.stepMeta.narration}</span>`;
+
+      // Render visual payload blocks OR raw JSON
+      const blocksEl = document.getElementById('sim-payload-blocks');
+      const jsonEl = document.getElementById('sim-payload-json');
+
+      if (payloadViewMode === 'blocks') {
+        blocksEl.classList.remove('hidden');
+        jsonEl.classList.add('hidden');
+        blocksEl.innerHTML = state.blocks.map(b => {
+          const m = typeMeta[b.type];
+          const isNew = b.addedAtStep === currentStepIdx;
+          const timesSent = (currentStepIdx - b.addedAtStep) + 1;
+          const widthPct = Math.max(4, Math.round((b.tokens / state.currentCallTokens) * 100));
+          return `
+            <div class="rounded-lg border px-2.5 py-1.5 ${m.tint} ${isNew ? 'anim-pop ring-1 ring-[var(--primary)]' : 'opacity-90'}">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="px-1.5 py-0.5 rounded text-xs font-bold font-mono shrink-0 ${m.badge}">${m.short}</span>
+                  <span class="truncate font-medium">${b.label}</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0 font-mono">
+                  <span class="font-bold">${b.tokens.toLocaleString()}</span>
+                  ${isNew
+                    ? `<span class="px-1.5 py-0.5 rounded text-xs font-bold" style="background: var(--primary); color: var(--primary-foreground);">NEW</span>`
+                    : `<span class="px-1.5 py-0.5 rounded text-xs border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]">×${timesSent}</span>`
+                  }
+                </div>
+              </div>
+              <div class="w-full h-1 rounded-full bg-[var(--card)]/70 mt-1 overflow-hidden">
+                <div class="h-full rounded-full" style="width: ${widthPct}%; background: ${m.color};"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        blocksEl.classList.add('hidden');
+        jsonEl.classList.remove('hidden');
+        const payloadObj = {
+          model: 'frontier-llm',
+          call_number: stepNum,
+          total_input_tokens: state.currentCallTokens,
+          system: state.blocks.find(b => b.type === 'system')?.label,
+          tools: state.blocks.some(b => b.type === 'tools') ? `[${state.blocks.find(b => b.type === 'tools').label}]` : [],
+          messages: state.blocks
+            .filter(b => b.type !== 'system' && b.type !== 'tools')
+            .map(b => ({
+              role: b.role,
+              content: `${b.label}  /* ${b.tokens.toLocaleString()} tokens — sent ${(currentStepIdx - b.addedAtStep) + 1}× */`
+            }))
+        };
+        jsonEl.textContent = JSON.stringify(payloadObj, null, 2);
+      }
+    }
+
+    function stopAutoPlay() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      document.getElementById('sim-play').textContent = '▶ Auto-Play';
+    }
+
+    document.getElementById('sim-play').addEventListener('click', () => {
+      if (playTimer) {
+        stopAutoPlay();
+        return;
+      }
+      const total = scenarios[currentScenarioKey].steps.length;
+      if (currentStepIdx >= total - 1) {
+        currentStepIdx = 0;
+        renderSimulator();
+      }
+      document.getElementById('sim-play').textContent = '⏸ Pause';
+      playTimer = setInterval(() => {
+        if (currentStepIdx < total - 1) {
+          currentStepIdx++;
+          renderSimulator();
+        } else {
+          stopAutoPlay();
+        }
+      }, 1700);
+    });
+
+    document.getElementById('sim-prev').addEventListener('click', () => {
+      stopAutoPlay();
+      if (currentStepIdx > 0) { currentStepIdx--; renderSimulator(); }
+    });
+    document.getElementById('sim-next').addEventListener('click', () => {
+      stopAutoPlay();
+      const total = scenarios[currentScenarioKey].steps.length;
+      if (currentStepIdx < total - 1) { currentStepIdx++; renderSimulator(); }
+    });
+    document.getElementById('sim-reset').addEventListener('click', () => {
+      stopAutoPlay();
+      currentStepIdx = 0;
+      renderSimulator();
+    });
+    document.querySelectorAll('.scenario-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stopAutoPlay();
+        currentScenarioKey = btn.dataset.scenario;
+        currentStepIdx = 0;
+        renderSimulator();
+      });
+    });
+
+    document.getElementById('view-blocks-btn').addEventListener('click', () => {
+      payloadViewMode = 'blocks';
+      document.getElementById('view-blocks-btn').classList.add('tab-active');
+      document.getElementById('view-blocks-btn').classList.remove('bg-[var(--card)]');
+      document.getElementById('view-json-btn').classList.remove('tab-active');
+      document.getElementById('view-json-btn').classList.add('bg-[var(--card)]');
+      renderSimulator();
+    });
+    document.getElementById('view-json-btn').addEventListener('click', () => {
+      payloadViewMode = 'json';
+      document.getElementById('view-json-btn').classList.add('tab-active');
+      document.getElementById('view-json-btn').classList.remove('bg-[var(--card)]');
+      document.getElementById('view-blocks-btn').classList.remove('tab-active');
+      document.getElementById('view-blocks-btn').classList.add('bg-[var(--card)]');
+      renderSimulator();
+    });
+
+    // =========================================================================
+    // CANVAS SNOWBALL ANIMATION (Theme-aware + smooth rolling downhill!)
+    // =========================================================================
+    const canvas = document.getElementById('snowball-canvas');
+    const ctx = canvas.getContext('2d');
+    const flakes = Array.from({ length: 24 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 1.2 + Math.random() * 2.2,
+      speed: 0.002 + Math.random() * 0.003
+    }));
+
+    function drawSnowballFrame() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) {
+        requestAnimationFrame(drawSnowballFrame);
+        return;
+      }
+      if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const W = rect.width;
+      const H = rect.height;
+
+      const styles = getComputedStyle(document.documentElement);
+      const fgColor = styles.getPropertyValue('--foreground').trim() || '#1f2937';
+      const mutedColor = styles.getPropertyValue('--muted-foreground').trim() || '#6b7280';
+      const borderColor = styles.getPropertyValue('--border').trim() || '#cbd5e1';
+      const cardColor = styles.getPropertyValue('--card').trim() || '#f8fafc';
+
+      // Smoothly interpolate radius and hill position
+      snowballAnim.currentRadius += (snowballAnim.targetRadius - snowballAnim.currentRadius) * 0.12;
+      const prevProg = snowballAnim.progress;
+      snowballAnim.progress += (snowballAnim.targetProgress - snowballAnim.progress) * 0.10;
+      snowballAnim.rotation += (snowballAnim.progress - prevProg) * 14 + 0.008;
+
+      ctx.clearRect(0, 0, W, H);
+
+      // Gentle falling snow particles
+      ctx.fillStyle = borderColor;
+      flakes.forEach(f => {
+        f.y += f.speed;
+        if (f.y > 1) { f.y = 0; f.x = Math.random(); }
+        ctx.globalAlpha = 0.45;
+        ctx.beginPath();
+        ctx.arc(f.x * W, f.y * H, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      // Draw downhill slope
+      const slopeStartY = H * 0.34;
+      const slopeEndY = H * 0.88;
+      ctx.beginPath();
+      ctx.moveTo(0, slopeStartY);
+      ctx.lineTo(W, slopeEndY);
+      ctx.lineTo(W, H);
+      ctx.lineTo(0, H);
+      ctx.closePath();
+      ctx.fillStyle = cardColor;
+      ctx.fill();
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, slopeStartY);
+      ctx.lineTo(W, slopeEndY);
+      ctx.stroke();
+
+      // Turn markers along slope
+      const totalSteps = scenarios[currentScenarioKey].steps.length;
+      ctx.font = '12px ui-monospace, SFMono-Regular, monospace';
+      ctx.textAlign = 'center';
+      for (let i = 0; i < totalSteps; i++) {
+        const t = i / (totalSteps - 1);
+        const mx = 36 + t * (W - 96);
+        const my = slopeStartY + (mx / W) * (slopeEndY - slopeStartY);
+        ctx.fillStyle = i <= currentStepIdx ? '#3b82f6' : mutedColor;
+        ctx.beginPath();
+        ctx.arc(mx, my, i === currentStepIdx ? 4.5 : 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        if (i === 0 || i === currentStepIdx || i === totalSteps - 1) {
+          ctx.fillStyle = mutedColor;
+          ctx.fillText(`C${i + 1}`, mx, Math.min(H - 6, my + 16));
+        }
+      }
+
+      // Compute snowball center sitting cleanly on top of slope
+      const bx = 36 + snowballAnim.progress * (W - 96);
+      const slopeY = slopeStartY + (bx / W) * (slopeEndY - slopeStartY);
+      const slopeAngle = Math.atan2(slopeEndY - slopeStartY, W);
+      const R = snowballAnim.currentRadius;
+      const cx = bx + Math.sin(slopeAngle) * R;
+      const cy = slopeY - Math.cos(slopeAngle) * R;
+
+      // Soft shadow beneath ball
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.beginPath();
+      ctx.ellipse(bx, slopeY + 2, R * 0.75, 5, slopeAngle, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Layered concentric snowball proportional to token composition!
+      const state = computeSimulatorState(currentScenarioKey, currentStepIdx);
+      const order = ['output', 'tools', 'system', 'reply', 'call', 'user'];
+      const total = Math.max(1, state.currentCallTokens);
+      let remFrac = 1.0;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(snowballAnim.rotation);
+
+      // Draw outer-to-inner colorful rings representing area share
+      order.forEach(key => {
+        const frac = state.byType[key] / total;
+        if (frac <= 0) return;
+        const ringR = R * Math.sqrt(Math.max(0, remFrac));
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctx.fillStyle = typeMeta[key].color;
+        ctx.fill();
+        remFrac -= frac;
+      });
+
+      // Subtle glossy highlight & spokes so rotation is visually fun
+      ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 3; k++) {
+        const a = (k * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * R * 0.88, Math.sin(a) * R * 0.88);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, R, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+
+      // Token readout pill floating above snowball
+      const labelText = `${(state.currentCallTokens / 1000).toFixed(1)}k tok`;
+      ctx.font = 'bold 12px ui-monospace, SFMono-Regular, monospace';
+      const tw = ctx.measureText(labelText).width + 14;
+      const px = Math.min(W - tw - 6, Math.max(6, cx - tw / 2));
+      const py = Math.max(6, cy - R - 26);
+      ctx.fillStyle = cardColor;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(px, py, tw, 20, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = fgColor;
+      ctx.textAlign = 'center';
+      ctx.fillText(labelText, px + tw / 2, py + 14);
+
+      requestAnimationFrame(drawSnowballFrame);
+    }
+
+    // =========================================================================
+    // 4. CHAPTER 4: QUADRATIC O(N^2) INTERACTIVE CALCULATOR & SVG CHARTS
+    // =========================================================================
+    function renderMathCharts() {
+      const N = Number(document.getElementById('sl-turns').value);
+      const fixed = Number(document.getElementById('sl-fixed').value);
+      const perTurn = Number(document.getElementById('sl-perturn').value);
+      const pricePerM = Number(document.getElementById('sl-price').value);
+      const showCache = document.getElementById('chk-cache').checked;
+
+      document.getElementById('val-turns').textContent = `${N} turns`;
+      document.getElementById('val-fixed').textContent = `${fixed.toLocaleString()} tok`;
+      document.getElementById('val-perturn').textContent = `${perTurn.toLocaleString()} tok`;
+      document.getElementById('val-price').textContent = `$${pricePerM.toFixed(2)}`;
+
+      const perCallArr = [];
+      const cumArr = [];
+      const cumCachedCostArr = [];
+      let cumTok = 0;
+      let cumUncachedCost = 0;
+      let cumCachedCost = 0;
+
+      for (let t = 1; t <= N; t++) {
+        const prevTokens = t === 1 ? 0 : fixed + (t - 1) * perTurn;
+        const callTokens = fixed + t * perTurn;
+        const freshTokens = callTokens - prevTokens;
+        cumTok += callTokens;
+        cumUncachedCost += (callTokens / 1_000_000) * pricePerM;
+        cumCachedCost += ((freshTokens + prevTokens * 0.20) / 1_000_000) * pricePerM;
+        perCallArr.push(callTokens);
+        cumArr.push(cumTok);
+        cumCachedCostArr.push(cumCachedCost);
+      }
+
+      const uniqueTotal = fixed + N * perTurn;
+      const amp = cumTok / uniqueTotal;
+
+      document.getElementById('math-headline').textContent = showCache
+        ? `Uncached: $${cumUncachedCost.toFixed(3)}  →  With 80% Cache: $${cumCachedCost.toFixed(3)}`
+        : `Total Billed: ${cumTok.toLocaleString()} tokens ($${cumUncachedCost.toFixed(3)})`;
+
+      document.getElementById('math-unique-str').textContent = `${uniqueTotal.toLocaleString()} tokens`;
+      document.getElementById('math-billed-str').textContent = `${cumTok.toLocaleString()} tokens`;
+      document.getElementById('math-amp-str').textContent = `${amp.toFixed(1)}×`;
+
+      const cacheExtra = document.getElementById('cache-extra');
+      if (showCache) {
+        const savingsPct = Math.round((1 - cumCachedCost / cumUncachedCost) * 100);
+        cacheExtra.classList.remove('hidden');
+        cacheExtra.innerHTML = `<strong class="text-[var(--foreground)]">Prompt Caching Reality Check:</strong> An 80% cache discount slashes dollar cost by <strong>${savingsPct}%</strong> (from $${cumUncachedCost.toFixed(3)} to $${cumCachedCost.toFixed(3)}), <em>as long as the prefix never mutates</em> — but the model still holds all <strong>${uniqueTotal.toLocaleString()} tokens</strong> in its context window, so context rot and window limits still apply!`;
+      } else {
+        cacheExtra.classList.add('hidden');
+      }
+
+      // Render SVG Bar Chart #1: Per-Turn (Linear)
+      document.getElementById('chart-per-turn').innerHTML = buildSvgBarChart(perCallArr, '#3b82f6', 'k');
+      // Render SVG Bar Chart #2: Cumulative (Quadratic)
+      document.getElementById('chart-cumulative').innerHTML = buildSvgBarChart(cumArr, '#ef4444', 'k', showCache ? cumArr.map((_, i) => Math.round((cumCachedCostArr[i] / (pricePerM / 1_000_000)))) : null);
+    }
+
+    function buildSvgBarChart(values, fillColor, suffix, overlayValues = null) {
+      const W = 440;
+      const H = 195;
+      const padL = 44;
+      const padR = 12;
+      const padT = 16;
+      const padB = 28;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const maxVal = Math.max(...values, 1);
+      const n = values.length;
+      const gap = Math.max(3, Math.min(8, plotW / n * 0.22));
+      const barW = Math.max(6, (plotW - gap * (n - 1)) / n);
+
+      let gridLines = '';
+      for (let g = 0; g <= 3; g++) {
+        const frac = g / 3;
+        const y = padT + plotH - frac * plotH;
+        const label = `${Math.round((maxVal * frac) / 1000)}${suffix}`;
+        gridLines += `
+          <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1" />
+          <text x="${padL - 6}" y="${y + 4}" text-anchor="end" fill="var(--muted-foreground)" font-size="12" font-family="ui-monospace, monospace">${label}</text>
+        `;
+      }
+
+      let bars = '';
+      values.forEach((v, i) => {
+        const h = Math.max(2, (v / maxVal) * plotH);
+        const x = padL + i * (barW + gap);
+        const y = padT + plotH - h;
+        bars += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${fillColor}" opacity="${overlayValues ? '0.35' : '0.88'}"><title>Turn ${i + 1}: ${v.toLocaleString()} tokens</title></rect>`;
+
+        if (overlayValues) {
+          const ov = overlayValues[i];
+          const oh = Math.max(2, (ov / maxVal) * plotH);
+          const oy = padT + plotH - oh;
+          bars += `<rect x="${x.toFixed(1)}" y="${oy.toFixed(1)}" width="${barW.toFixed(1)}" height="${oh.toFixed(1)}" rx="3" fill="#10b981" opacity="0.92"><title>Turn ${i + 1} (cached equiv): ${ov.toLocaleString()} tokens</title></rect>`;
+        }
+
+        // X-axis tick labels (avoid crowding when N is large)
+        const step = n > 12 ? 3 : n > 8 ? 2 : 1;
+        if (i === 0 || i === n - 1 || (i + 1) % step === 0) {
+          bars += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted-foreground)" font-size="12" font-family="ui-monospace, monospace">T${i + 1}</text>`;
+        }
+      });
+
+      const legend = overlayValues
+        ? `<g transform="translate(${padL + 6}, 12)">
+             <rect x="0" y="-9" width="10" height="10" rx="2" fill="${fillColor}" opacity="0.4"></rect>
+             <text x="14" y="0" fill="var(--muted-foreground)" font-size="12">Uncached</text>
+             <rect x="86" y="-9" width="10" height="10" rx="2" fill="#10b981"></rect>
+             <text x="100" y="0" fill="var(--muted-foreground)" font-size="12">Effective w/ 80% Cache</text>
+           </g>`
+        : '';
+
+      return `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto min-w-[300px]" role="img" aria-label="Token growth chart">${gridLines}${bars}${legend}</svg>`;
+    }
+
+    ['sl-turns', 'sl-fixed', 'sl-perturn', 'sl-price', 'chk-cache'].forEach(id => {
+      document.getElementById(id).addEventListener('input', renderMathCharts);
+      document.getElementById(id).addEventListener('change', renderMathCharts);
+    });
+
+    // Live theme sync hook
+    window.addEventListener('themechange', () => {
+      renderMathCharts();
+    });
+
+    // Initial boot
+    renderWireTurn(1);
+    renderAnatomy('output');
+    renderSimulator();
+    renderMathCharts();
+    requestAnimationFrame(drawSnowballFrame);
+  </script>
+</body>
+</html>
