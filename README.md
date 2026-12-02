@@ -1,6 +1,11 @@
 # ADK + Headroom Integration Patterns
 
-**Reference architectures, technical learning guides, and 5 runnable Python POCs for taming the LLM Context Snowball in [Google ADK](https://github.com/google/adk-python) using [Headroom](https://github.com/chopratejas/headroom).**
+[![Live Interactive Explainer](https://img.shields.io/badge/Interactive_Demo-Context_Snowball_Lab-4f46e5?style=for-the-badge)](https://luipin.github.io/adk-headroom-patterns/01-context-snowball.html)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12+-0d9488?style=for-the-badge&logo=python&logoColor=white)](pyproject.toml)
+[![Offline Verified](https://img.shields.io/badge/Tests-100%25_Offline_Verified-10b981?style=for-the-badge)](#quickstart-2-minutes-zero-api-keys)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-334155?style=for-the-badge)](LICENSE)
+
+**Reference architectures, slide decks, interactive visuals, and 5 runnable Python POCs for taming the LLM Context Snowball in [Google ADK](https://github.com/google/adk-python) using [Headroom](https://github.com/chopratejas/headroom).**
 
 > Every POC runs **100% offline with zero API keys required** (`uv run pytest -v` or `uv run python pocs/.../demo.py`) using deterministic enterprise fixtures and mock LLMs/upstreams — and switches cleanly to **Vertex AI Gemini**, **Gemini Developer API**, or **OpenAI/Anthropic** when you add credentials.
 
@@ -8,11 +13,25 @@
 
 ## Why This Repo Exists
 
-Multi-turn tool-calling agents suffer from the **Context Snowball**: every raw JSON list, build log, HTML page, or repeated file read gets appended to the conversation history and **re-billed on every subsequent turn** ($O(N^2)$ token growth).
+**LLMs are stateless.** On every turn of a multi-turn tool-calling agent, your app re-ships the *entire* conversation history — including every raw 180-pod JSON blob, build log, HTML page, and repeated file read from earlier turns. One noisy tool call doesn't cost you once; it gets **re-billed on every subsequent turn** ($O(N^2)$ quadratic growth), quietly turning ~57k tokens of unique data into **~288k billed tokens** across an 8-call agent loop.
 
-This repository gives AI architects and engineers:
+![Taming the Agent Context Snowball in Google ADK — Problem vs. Verified Headroom + ADK Results](docs/assets/context-snowball-hero.png)
+
+### Watch the Context Snowball Happen Live
+
+Click the animation below to launch the **[Interactive Context Snowball Lab](https://luipin.github.io/adk-headroom-patterns/01-context-snowball.html)** in your browser — step through API calls, inspect raw JSON wire payloads, and test quadratic cost math with your own turn counts and pricing:
+
+<p align="center">
+  <a href="https://luipin.github.io/adk-headroom-patterns/01-context-snowball.html">
+    <img src="docs/assets/context-snowball-demo.gif" alt="Interactive Context Snowball Lab Preview — Click to launch live demo" width="880" />
+  </a>
+  <br />
+  <em><sub>Preview of <a href="https://luipin.github.io/adk-headroom-patterns/01-context-snowball.html">The Context Snowball Lab</a> — click to interact live on GitHub Pages.</sub></em>
+</p>
+
+This repository gives AI architects and engineers the full end-to-end toolkit:
 1. **Architecture Slide Decks (`docs/slides/`)** — two concise, GitHub-viewable PDF presentations covering Headroom fundamentals and ADK integration patterns.
-2. **Foundational Learning Guides (`docs/`)** — from an interactive visual explainer of the Context Snowball to Headroom's internals, ADK Plugin hooks, and ADK's native Artifacts system.
+2. **Foundational Learning Guides (`docs/`)** — from the [live interactive Context Snowball visual](https://luipin.github.io/adk-headroom-patterns/01-context-snowball.html) to Headroom's internals, ADK Plugin hooks, and ADK's native Artifacts system.
 3. **5 Production-Shaped Python POCs (`pocs/`)** — side-by-side implementations of every viable integration pattern between Google ADK and Headroom, complete with verified token-savings benchmarks, security guardrails, GKE/Cloud Run sidecar manifests, and automated tests.
 
 ---
@@ -67,8 +86,8 @@ View directly inside GitHub's built-in PDF viewer (no downloads needed):
 
 Read in order for a complete end-to-end curriculum:
 
-1. **[01 — The Context Snowball (Interactive HTML Explainer)](docs/01-context-snowball.html)**
-   Open directly in any browser for an animated, visual walkthrough of LLM API calls, turn-by-turn context anatomy, and $O(N^2)$ quadratic cost growth.
+1. **[01 — The Context Snowball (Live Interactive Explainer)](https://luipin.github.io/adk-headroom-patterns/01-context-snowball.html)** ([source](docs/01-context-snowball.html))
+   Interactive animated walkthrough of stateless LLM API calls, turn-by-turn context anatomy, and $O(N^2)$ quadratic cost growth.
 2. **[02 — Headroom Fundamentals](docs/02-headroom-fundamentals.md)**
    How Headroom works under the hood: SmartCrusher Gear 1 (lossless CSV) vs. Gear 2 (statistical outlier preservation + constant factoring), Rust `LogCompressor`, `HTMLExtractor`, `CacheAligner`, CCR, and enterprise air-gap controls.
 3. **[03 — Headroom in Google ADK: Integration Patterns](docs/03-headroom-in-adk-patterns.md)**
@@ -121,6 +140,9 @@ adk-headroom-patterns/
 ├── pyproject.toml                             # uv-managed Python 3.12+ dependencies & pytest config
 ├── .env.example                               # Safe template (HEADROOM_OFFLINE=1 + Vertex/AI Studio/OpenAI vars)
 ├── docs/
+│   ├── assets/
+│   │   ├── context-snowball-hero.png          # Landing hero visual (Problem vs. Verified Results)
+│   │   └── context-snowball-demo.gif          # Looping preview of the Context Snowball Lab
 │   ├── slides/
 │   │   ├── 01-headroom-fundamentals.pdf       # Slide deck: Context Snowball & Headroom fundamentals (14 slides)
 │   │   └── 02-headroom-in-adk-patterns.pdf    # Slide deck: ADK + Headroom integration patterns (13 slides)
